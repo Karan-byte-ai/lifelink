@@ -1,9 +1,27 @@
 import { Bot } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 import { FitnessAssistantClient } from '@/components/FitnessAssistantClient';
+import { getCurrentUserProfile } from '@/lib/auth';
+import { createAdminSupabaseClient } from '@/lib/supabase/admin';
 
 export default async function AssistantPage() {
-  const t = await getTranslations('assistant');
+  const [t, user] = await Promise.all([
+    getTranslations('assistant'),
+    getCurrentUserProfile(),
+  ]);
+
+  let userBloodGroup: string | null = null;
+  if (user) {
+    const admin = createAdminSupabaseClient();
+    if (admin) {
+      const { data } = await admin
+        .from('donors')
+        .select('blood_group')
+        .eq('user_id', user.id)
+        .maybeSingle();
+      userBloodGroup = data?.blood_group ?? null;
+    }
+  }
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -16,7 +34,7 @@ export default async function AssistantPage() {
         <p className="text-sm text-zinc-600">{t('subtitle')}</p>
       </div>
 
-      <FitnessAssistantClient />
+      <FitnessAssistantClient userBloodGroup={userBloodGroup} />
     </div>
   );
 }

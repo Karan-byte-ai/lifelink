@@ -5,6 +5,7 @@ import './globals.css';
 import { Navbar } from '@/components/Navbar';
 import { FloatingAssistantButton } from '@/components/FloatingAssistantButton';
 import { getCurrentUserProfile } from '@/lib/auth';
+import { createAdminSupabaseClient } from '@/lib/supabase/admin';
 
 export const metadata: Metadata = {
   title: 'LifeLink Mumbai | Smart Emergency Blood Donor & Availability Network',
@@ -23,13 +24,26 @@ export default async function RootLayout({
     getMessages(),
   ]);
 
+  let userBloodGroup: string | null = null;
+  if (user) {
+    const admin = createAdminSupabaseClient();
+    if (admin) {
+      const { data } = await admin
+        .from('donors')
+        .select('blood_group')
+        .eq('user_id', user.id)
+        .maybeSingle();
+      userBloodGroup = data?.blood_group ?? null;
+    }
+  }
+
   return (
     <html lang={locale}>
       <body className="min-h-screen bg-[#fffafa] text-zinc-900 antialiased">
         <NextIntlClientProvider locale={locale} messages={messages}>
           <Navbar user={user} />
           <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">{children}</main>
-          <FloatingAssistantButton />
+          <FloatingAssistantButton userBloodGroup={userBloodGroup} />
         </NextIntlClientProvider>
       </body>
     </html>
