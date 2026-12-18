@@ -1,0 +1,57 @@
+{
+  "nav": {
+    "subtitle": "Smart Emergency Blood Network · PS23",
+    "banks": "Banks",
+    "findBlood": "Find Blood",
+    "myHolds": "My Holds",
+    "becomeDonor": "Become Donor",
+    "donorDashboard": "Donor Dashboard",
+    "campaigns": "Campaigns",
+    "assistant": "Fitness AI",
+    "bankDashboard": "Bank Dashboard",
+    "deliveries": "Deliveries",
+    "verifyPickup": "Verify Pickup",
+    "sos": "Emergency SOS",
+    "signIn": "Sign In / Demo",
+    "signOut": "Sign out"
+  },
+  "home": {
+    "badge": "Mumbai Blood Bank & Donor Network",
+    "title": "LifeLink Mumbai Blood Bank & Donor Network",
+    "description": "Real Mumbai government and private blood banks indexed with PostGIS geography, atomic reservation functions, and simulated demo inventory across all 8 blood groups. Blood is never sold; only standard processing fees apply."
+  },
+  "findBlood": {
+    "badge": "Mumbai Blood Availability & 30-Minute Atomic Hold",
+    "title": "Find Blood Nearby in Mumbai",
+    "subtitle": "Compare live simulated stock across government and private Mumbai blood banks, check freshness badges and compatible groups, and place an atomic 30-minute hold."
+  },
+  "donorRegister": {
+    "badge": "Mumbai Voluntary Blood Donor Registry",
+    "title": "Register as a Mumbai Blood Donor",
+    "updateTitle": "Update Your Donor Profile",
+    "subtitle": "Complete your profile and Mumbai pin to receive verified emergency matches while keeping your contact details private."
+  },
+  "sos": {
+    "badge": "Emergency SOS Mode · Mumbai",
+    "title": "One-Tap Emergency Blood Dispatch",
+    "subtitle": "Parallel blood bank stock search + escalating 3 km → 5 km → 10 km eligible donor alerts."
+  },
+  "campaigns": {
+    "badge": "Mumbai Blood Donation Camps",
+    "title": "Upcoming Donation Campaigns",
+    "subtitle": "Register for verified Mumbai community blood donation drives or publish new camps as an admin."
+  },
+  "delivery": {
+    "badge": "Blood Cold-Chain Delivery Request",
+    "title": "Arrange Delivery from",
+    "notice": "Delivery is arranged by the bank; transport conditions are set by the bank."
+  },
+  "assistant": {
+    "badge": "Gemini Pre/Post-Donation Fitness Guide",
+    "title": "Donor Fitness & Eligibility Assistant",
+    "subtitle": "Ask about hydration, iron-rich foods, rest, or donation intervals in English, Hindi, or Marathi.",
+    "disclaimer": "Not medical advice — please consult a doctor for any health conditions, medications, or symptoms.",
+    "placeholder": "Ask about pre-donation diet, hydration, or recovery...",
+    "send": "Ask Assistant"
+  }
+}
