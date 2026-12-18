@@ -4,7 +4,8 @@ frontend:
     preBuild:
       commands:
         - npm ci
-        - env | grep -E '^(NEXT_PUBLIC_|SUPABASE_|GEMINI_|CRON_|GOOGLE_)' >> .env.production || true
+        - rm -f .env.production
+        - env | grep -E '^(NEXT_PUBLIC_|SUPABASE_|GEMINI_|CRON_|GOOGLE_)' > .env.production || true
     build:
       commands:
         - npm run build

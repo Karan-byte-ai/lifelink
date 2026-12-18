@@ -10,10 +10,26 @@ import { getDemoStore } from '@/lib/demo-store';
 
 const APP_VERSION = '0.4.0';
 
+function isPresent(name: string): boolean {
+  const val = process.env[name];
+  return Boolean(val && val.trim().length > 0 && !val.includes('your-') && !val.includes('replace-with-'));
+}
+
 export async function GET() {
   const supabaseReady = isSupabaseConfigured();
   const mapsReady = isGoogleMapsConfigured();
   const placesReady = isGooglePlacesConfigured();
+
+  const envPresence = {
+    NEXT_PUBLIC_SUPABASE_URL: isPresent('NEXT_PUBLIC_SUPABASE_URL'),
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: isPresent('NEXT_PUBLIC_SUPABASE_ANON_KEY'),
+    SUPABASE_SERVICE_ROLE_KEY: isPresent('SUPABASE_SERVICE_ROLE_KEY'),
+    NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: isPresent('NEXT_PUBLIC_GOOGLE_MAPS_API_KEY'),
+    GOOGLE_PLACES_API_KEY: isPresent('GOOGLE_PLACES_API_KEY'),
+    GEMINI_API_KEY: isPresent('GEMINI_API_KEY'),
+    CRON_SECRET: isPresent('CRON_SECRET'),
+    NEXT_PUBLIC_DEMO_MODE: Boolean(process.env.NEXT_PUBLIC_DEMO_MODE),
+  };
 
   let fallbackReason: string | null = null;
 
@@ -35,6 +51,7 @@ export async function GET() {
           supabaseReady,
           mapsReady,
           placesReady,
+          envPresence,
           counts: {
             banks: banksRes.count ?? 0,
             stockRows: stockRes.count ?? 0,
@@ -61,6 +78,7 @@ export async function GET() {
     supabaseReady,
     mapsReady,
     placesReady,
+    envPresence,
     counts: {
       banks: demo.banks.length,
       stockRows: demo.banks.length * 8,
