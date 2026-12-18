@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   Bike,
+  BookOpen,
   CheckCircle2,
   Clock,
   Lock,
@@ -13,6 +14,10 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { SafeHandlingTraining } from '@/components/SafeHandlingTraining';
+import {
+  RIDER_GUIDE_STORAGE_KEY,
+  RiderGuideModal,
+} from '@/components/RiderGuideModal';
 
 interface RiderDeliveryView {
   id: string;
@@ -48,6 +53,21 @@ export function RiderDeliveryClient({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [transitSecondsLeft, setTransitSecondsLeft] = useState<number | null>(null);
+  const [guideCompleted, setGuideCompleted] = useState(true);
+  const [guideOpen, setGuideOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      const done = localStorage.getItem(RIDER_GUIDE_STORAGE_KEY) === 'true';
+      setGuideCompleted(done);
+      if (!done) {
+        setGuideOpen(true);
+      }
+    } catch {
+      setGuideCompleted(false);
+      setGuideOpen(true);
+    }
+  }, []);
 
   const refresh = useCallback(async () => {
     const res = await fetch(`/api/deliveries/${deliveryId}?view=rider`);
@@ -156,13 +176,23 @@ export function RiderDeliveryClient({
             </h2>
           </div>
 
-          <div className="rounded-2xl bg-emerald-50 px-4 py-2.5 text-right ring-1 ring-emerald-200">
-            <div className="text-[11px] font-semibold text-emerald-800">Rider Payout</div>
-            <div className="text-xl font-extrabold text-emerald-700">
-              ₹{delivery.rider_payout}
-            </div>
-            <div className="text-[10px] text-emerald-700">
-              Regular ₹{delivery.base_fare} + ₹{delivery.rider_bonus} medical bonus
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setGuideOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-800 hover:bg-red-100"
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              View Guide
+            </button>
+            <div className="rounded-2xl bg-emerald-50 px-4 py-2.5 text-right ring-1 ring-emerald-200">
+              <div className="text-[11px] font-semibold text-emerald-800">Rider Payout</div>
+              <div className="text-xl font-extrabold text-emerald-700">
+                ₹{delivery.rider_payout}
+              </div>
+              <div className="text-[10px] text-emerald-700">
+                Regular ₹{delivery.base_fare} + ₹{delivery.rider_bonus} medical bonus
+              </div>
             </div>
           </div>
         </div>
@@ -329,6 +359,16 @@ export function RiderDeliveryClient({
           </p>
         </div>
       )}
+
+      <RiderGuideModal
+        open={guideOpen}
+        canDismiss={guideCompleted}
+        onComplete={() => {
+          setGuideCompleted(true);
+          setGuideOpen(false);
+        }}
+        onClose={() => setGuideOpen(false)}
+      />
     </div>
   );
 }
