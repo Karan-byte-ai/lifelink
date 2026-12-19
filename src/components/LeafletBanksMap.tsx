@@ -53,10 +53,29 @@ export default function LeafletBanksMap({
       zoomControl: true,
     });
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    const streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19,
     }).addTo(map);
+
+    const satelliteLayer = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      {
+        attribution: 'Tiles &copy; Esri',
+        maxZoom: 19,
+      }
+    );
+
+    L.control
+      .layers(
+        {
+          'Street Map': streetLayer,
+          'Satellite View': satelliteLayer,
+        },
+        undefined,
+        { position: 'topright' }
+      )
+      .addTo(map);
 
     const layerGroup = L.layerGroup().addTo(map);
     const userIcon = L.divIcon({
