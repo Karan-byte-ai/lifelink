@@ -1,5 +1,22 @@
 # LifeLink Mumbai (PS23 · Team Pacific Coders)
 
+## Live Links & Team
+
+- **Live App (AWS Amplify)**: https://lifelink.amplify.app
+- **AI Blood Assistant**: https://lifelink.amplify.app/assistant
+- **GitHub Repository**: https://github.com/Karan-byte-ai/lifelink
+- **Team Pacific Coders**: Karan Mourya (Team Leader), Siddhika Rajeshirke, Kashish Tiwari, Srinivas Konar
+
+### Key Features
+- **Real-Time Blood Matching & Atomic Holds**: PostGIS-powered Mumbai blood bank search across 28+ real government & private facilities with freshness badges, compatible alternatives, and atomic 30-minute QR reservations.
+- **Supabase-Backed 5-Step Delivery State Machine**: End-to-end blood delivery workflow (`reserved → rider_assigned → picked_up → in_transit → delivered`) with Supabase Realtime sync, instant QR rider dispatch, and **4-digit Handover OTP** verification.
+- **Live OSM / Satellite Tracking Map**: Free OpenStreetMap + Esri Satellite layer toggle with an animated rotating Bike/Car simulation marker, live GPS sharing, and a two-segment emerald progress line.
+- **Compulsory 5-Slide Rider Safety Guide**: Unskippable cold-chain onboarding slideshow (`A Lifeline on Two Wheels`) with confirmation gate and `localStorage` persistence.
+- **Gemini 3.5 Flash-Lite BloodLink Assistant**: Server-side AI chatbot in English, Hindi, and Marathi for donor eligibility, blood group compatibility, and pre/post-donation guidance.
+- **Emergency SOS & 7-Day Shortage Forecast**: Escalating 3 km → 5 km → 10 km donor alerts, weekday-weighted `stock_log` demand prediction charts, and Mumbai donation campaigns.
+
+---
+
 AI-powered smart emergency blood donor matching, 30-minute atomic reservation, cold-chain delivery, and 7-day shortage prediction platform scoped to **Mumbai**.
 
 - **Real Facilities, Simulated Stock**: Real Mumbai government & private hospitals/blood banks (via Google Places + verified Mumbai catalog). Stock counts are simulated and labelled **Demo data**.
