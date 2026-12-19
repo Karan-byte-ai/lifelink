@@ -88,7 +88,7 @@ export async function POST(
     return NextResponse.json({ error: 'Supabase not configured.' }, { status: 503 });
   }
 
-  const otp = generateNumericCode(6);
+  const otp = generateNumericCode(4);
   const hash = hashDeliveryCode(otp, id);
   const expiresAt = new Date(Date.now() + DELIVERY_OTP_TTL_MINUTES * 60 * 1000).toISOString();
 

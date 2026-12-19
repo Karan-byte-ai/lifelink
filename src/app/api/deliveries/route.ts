@@ -138,8 +138,8 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Generate Delivery OTP (returned once to patient; only hash stored in DB)
-  const deliveryOtp = generateNumericCode(6);
+  // Generate 4-digit Handover Delivery OTP (returned once to patient; only hash stored in DB)
+  const deliveryOtp = generateNumericCode(4);
   const otpHash = hashDeliveryCode(deliveryOtp, deliveryRow.id);
   const otpExpiresAt = new Date(Date.now() + DELIVERY_OTP_TTL_MINUTES * 60 * 1000).toISOString();
 

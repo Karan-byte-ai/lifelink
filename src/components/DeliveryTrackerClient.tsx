@@ -1,16 +1,33 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { QRCodeSVG } from 'qrcode.react';
 import {
   Bike,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   KeyRound,
+  QrCode,
+  Radio,
   RefreshCw,
   ShieldAlert,
   Truck,
 } from 'lucide-react';
+import { createBrowserSupabaseClient } from '@/lib/supabase/client';
+import { isSupabaseConfigured } from '@/lib/supabase/config';
+
+const LiveDeliveryMap = dynamic(() => import('@/components/LiveDeliveryMap'), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-64 w-full items-center justify-center rounded-2xl border border-zinc-200 bg-zinc-50 text-xs text-zinc-500">
+      Loading live tracking map...
+    </div>
+  ),
+});
 
 interface DeliveryData {
   id: string;
@@ -19,6 +36,8 @@ interface DeliveryData {
   status: string;
   drop_address: string;
   drop_area: string;
+  drop_lat?: number;
+  drop_lng?: number;
   base_fare?: number;
   fare: number;
   rider_bonus: number;
@@ -27,8 +46,20 @@ interface DeliveryData {
   bank_note: string | null;
   picked_up_at: string | null;
   delivered_at: string | null;
-  blood_banks: { name: string; address: string; phone: string | null } | null;
-  delivery_riders: { name: string; vehicle_type: string; provider: string } | null;
+  blood_banks: {
+    name: string;
+    address: string;
+    phone: string | null;
+    lat?: number;
+    lng?: number;
+  } | null;
+  delivery_riders: {
+    name: string;
+    vehicle_type: string;
+    provider: string;
+    lat?: number;
+    lng?: number;
+  } | null;
   prescriptions: { status: string }[] | { status: string } | null;
 }
 
@@ -37,6 +68,35 @@ interface EventItem {
   event: string;
   actor: string;
   created_at: string;
+}
+
+const STEPS = [
+  { key: 'reserved', label: 'Reserved' },
+  { key: 'rider_assigned', label: 'Rider Assigned' },
+  { key: 'picked_up', label: 'Picked Up' },
+  { key: 'in_transit', label: 'In Transit' },
+  { key: 'delivered', label: 'Delivered' },
+];
+
+function getStepIndex(status: string): number {
+  switch (status) {
+    case 'reserved':
+    case 'pending_bank_approval':
+    case 'approved':
+      return 0;
+    case 'rider_assigned':
+    case 'rider_accepted':
+    case 'training_completed':
+      return 1;
+    case 'picked_up':
+      return 2;
+    case 'in_transit':
+      return 3;
+    case 'delivered':
+      return 4;
+    default:
+      return 0;
+  }
 }
 
 export function DeliveryTrackerClient({
@@ -52,6 +112,13 @@ export function DeliveryTrackerClient({
   const [events, setEvents] = useState(initialEvents);
   const [otp, setOtp] = useState<string | null>(null);
   const [regenerating, setRegenerating] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [riderUrl, setRiderUrl] = useState(`/rider/${deliveryId}`);
+  const [realtimeLive, setRealtimeLive] = useState(false);
+
+  useEffect(() => {
+    setRiderUrl(`${window.location.origin}/rider/${deliveryId}`);
+  }, [deliveryId]);
 
   useEffect(() => {
     try {
@@ -63,18 +130,68 @@ export function DeliveryTrackerClient({
   }, [deliveryId]);
 
   const refresh = useCallback(async () => {
-    const res = await fetch(`/api/deliveries/${deliveryId}`);
-    const json = await res.json();
-    if (res.ok && json.delivery) {
-      setDelivery(json.delivery);
-      setEvents(json.events ?? []);
+    try {
+      const res = await fetch(`/api/deliveries/${deliveryId}`);
+      const json = await res.json();
+      if (res.ok && json.delivery) {
+        setDelivery(json.delivery);
+        setEvents(json.events ?? []);
+      }
+    } catch {
+      // transient network retry on next tick
     }
   }, [deliveryId]);
 
+  // Real-time Supabase subscription + 3-second polling fallback
   useEffect(() => {
-    const id = setInterval(refresh, 5000);
-    return () => clearInterval(id);
-  }, [refresh]);
+    const pollId = setInterval(refresh, 3000);
+
+    if (!isSupabaseConfigured()) {
+      return () => clearInterval(pollId);
+    }
+
+    const supabase = createBrowserSupabaseClient();
+    if (!supabase) {
+      return () => clearInterval(pollId);
+    }
+
+    const channel = supabase
+      .channel(`delivery-live-${deliveryId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'deliveries', filter: `id=eq.${deliveryId}` },
+        () => {
+          refresh();
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'delivery_events',
+          filter: `delivery_id=eq.${deliveryId}`,
+        },
+        () => {
+          refresh();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'delivery_riders' },
+        () => {
+          refresh();
+        }
+      )
+      .subscribe((status) => {
+        setRealtimeLive(status === 'SUBSCRIBED');
+      });
+
+    return () => {
+      clearInterval(pollId);
+      supabase.removeChannel(channel);
+    };
+  }, [deliveryId, refresh]);
 
   async function handleRegenerateOtp() {
     setRegenerating(true);
@@ -95,9 +212,27 @@ export function DeliveryTrackerClient({
     }
   }
 
+  async function handleCopyRiderLink() {
+    try {
+      await navigator.clipboard.writeText(riderUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // ignore
+    }
+  }
+
   const prescStatus = Array.isArray(delivery.prescriptions)
     ? delivery.prescriptions[0]?.status
     : delivery.prescriptions?.status;
+
+  const activeStep = getStepIndex(delivery.status);
+  const pickupLat = delivery.blood_banks?.lat ?? 19.0022;
+  const pickupLng = delivery.blood_banks?.lng ?? 72.8415;
+  const dropLat = delivery.drop_lat ?? 19.076;
+  const dropLng = delivery.drop_lng ?? 72.8777;
+  const riderLat = delivery.delivery_riders?.lat ?? null;
+  const riderLng = delivery.delivery_riders?.lng ?? null;
 
   return (
     <div className="grid gap-6 lg:grid-cols-3">
@@ -105,12 +240,20 @@ export function DeliveryTrackerClient({
         <div className="rounded-3xl border border-red-100 bg-white p-5 shadow-sm space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-bold uppercase text-red-800">
-                {delivery.status.replaceAll('_', ' ')}
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-bold uppercase text-red-800">
+                  {delivery.status.replaceAll('_', ' ')}
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                  <Radio className="h-3 w-3 animate-pulse" />
+                  {realtimeLive ? 'Realtime Sync Live' : 'Auto-sync (3s)'}
+                </span>
+              </div>
               <h2 className="mt-2 text-lg font-extrabold text-zinc-900">
                 {delivery.provider.toUpperCase()} ·{' '}
-                {delivery.mode === 'emergency' ? 'Emergency Blood Delivery' : 'Standard Blood Delivery'}
+                {delivery.mode === 'emergency'
+                  ? 'Emergency Blood Delivery'
+                  : 'Standard Blood Delivery'}
               </h2>
             </div>
             <button
@@ -122,6 +265,39 @@ export function DeliveryTrackerClient({
               Refresh
             </button>
           </div>
+
+          {/* Real-Time State Machine Stepper */}
+          <div className="grid grid-cols-5 gap-1.5 text-center text-[10px] sm:text-xs">
+            {STEPS.map((step, idx) => {
+              const done = idx <= activeStep;
+              return (
+                <div
+                  key={step.key}
+                  className={`rounded-xl border px-1.5 py-2 font-bold transition ${
+                    done
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                      : 'border-zinc-200 bg-zinc-50 text-zinc-400'
+                  }`}
+                >
+                  <div>{idx + 1}.</div>
+                  <div className="truncate">{step.label}</div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Live Tracking Map */}
+          <LiveDeliveryMap
+            pickupLat={pickupLat}
+            pickupLng={pickupLng}
+            pickupName={delivery.blood_banks?.name ?? 'Blood Bank'}
+            dropLat={dropLat}
+            dropLng={dropLng}
+            dropLabel={delivery.drop_area}
+            riderLat={riderLat}
+            riderLng={riderLng}
+            riderName={delivery.delivery_riders?.name}
+          />
 
           <div className="grid gap-3 rounded-2xl border border-zinc-200 bg-zinc-50 p-4 text-xs sm:grid-cols-2">
             <div>
@@ -170,7 +346,7 @@ export function DeliveryTrackerClient({
         <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm space-y-3">
           <h3 className="flex items-center gap-2 text-sm font-bold text-zinc-900">
             <Clock className="h-4 w-4 text-red-600" />
-            Delivery Timeline
+            Live Delivery Timeline
           </h3>
           <div className="space-y-2.5">
             {events.map((ev) => (
@@ -188,27 +364,61 @@ export function DeliveryTrackerClient({
         </div>
       </div>
 
-      {/* Right Column: Delivery OTP + Demo Testing Links */}
+      {/* Right Column: Instant Dispatch QR, 4-Digit Handover OTP & Role Links */}
       <aside className="space-y-4">
+        {/* Instant Dispatch Link + QR Code */}
+        <div className="rounded-3xl border border-red-200 bg-white p-5 shadow-sm space-y-3">
+          <div className="flex items-center gap-2 text-sm font-bold text-zinc-900">
+            <QrCode className="h-4 w-4 text-red-600" />
+            Instant Rider Dispatch Link
+          </div>
+          <p className="text-xs text-zinc-600">
+            Scan on a phone (or copy the link) to act as the live rider and push GPS updates in
+            real time.
+          </p>
+
+          <div className="flex justify-center rounded-2xl border border-zinc-200 bg-zinc-50 p-3">
+            <QRCodeSVG value={riderUrl} size={136} />
+          </div>
+
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              readOnly
+              value={riderUrl}
+              className="flex-1 truncate rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 font-mono text-[11px] text-zinc-700"
+            />
+            <button
+              type="button"
+              onClick={handleCopyRiderLink}
+              className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-red-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-700"
+            >
+              {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+        </div>
+
+        {/* 4-Digit Handover OTP */}
         <div className="rounded-3xl border border-red-200 bg-red-50/70 p-5 shadow-sm space-y-3">
           <div className="flex items-center gap-2 text-sm font-bold text-red-900">
             <KeyRound className="h-4 w-4 text-red-600" />
-            Patient Drop-Off Delivery OTP
+            4-Digit Handover OTP
           </div>
           <p className="text-xs text-zinc-700">
-            Share this 6-digit OTP with the rider <strong>only</strong> after receiving the sealed
-            cold box. Stored hashed in Postgres.
+            Share this 4-digit OTP with the rider <strong>only</strong> after receiving the sealed
+            cold box. Stored hashed in Supabase.
           </p>
 
           {otp ? (
             <div className="rounded-2xl border border-red-200 bg-white p-4 text-center">
-              <div className="font-mono text-2xl font-extrabold tracking-widest text-red-700">
+              <div className="font-mono text-3xl font-extrabold tracking-widest text-red-700">
                 {otp}
               </div>
             </div>
           ) : (
             <div className="rounded-2xl border border-dashed border-red-200 bg-white p-3 text-center text-xs text-zinc-500">
-              OTP not cached in this browser tab. Click below to issue a fresh 6-digit OTP.
+              OTP not cached in this browser tab. Click below to issue a fresh 4-digit OTP.
             </div>
           )}
 
@@ -218,7 +428,11 @@ export function DeliveryTrackerClient({
             onClick={handleRegenerateOtp}
             className="w-full rounded-xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-60"
           >
-            {regenerating ? 'Generating...' : otp ? 'Regenerate Delivery OTP' : 'Generate Delivery OTP'}
+            {regenerating
+              ? 'Generating...'
+              : otp
+                ? 'Regenerate 4-Digit OTP'
+                : 'Generate 4-Digit Handover OTP'}
           </button>
         </div>
 
@@ -227,15 +441,12 @@ export function DeliveryTrackerClient({
             <Truck className="h-4 w-4 text-red-600" />
             Demo Role Shortcuts
           </div>
-          <p className="text-zinc-600">
-            Open the simulated rider view or bank staff approval/verification portals:
-          </p>
           <div className="flex flex-col gap-2">
             <Link
               href={`/rider/${deliveryId}`}
               className="rounded-xl bg-red-600 px-3.5 py-2 text-center font-bold text-white hover:bg-red-700"
             >
-              Open Simulated Rider View →
+              Open Live Rider View →
             </Link>
             <Link
               href="/bank/deliveries"

@@ -9,6 +9,7 @@ import {
   Clock,
   Lock,
   MapPin,
+  Navigation,
   Package,
   RefreshCw,
   ShieldCheck,
@@ -25,14 +26,29 @@ interface RiderDeliveryView {
   provider: string;
   mode: string;
   status: string;
-  pickup_bank: { name: string; address: string; phone: string | null } | null;
+  pickup_bank: {
+    name: string;
+    address: string;
+    phone: string | null;
+    lat?: number;
+    lng?: number;
+  } | null;
   drop_area: string;
   drop_address: string | null;
+  drop_lat?: number | null;
+  drop_lng?: number | null;
   base_fare: number;
   fare: number;
   rider_bonus: number;
   rider_payout: number;
-  rider: { id: string; name: string; vehicle_type: string; provider: string } | null;
+  rider: {
+    id: string;
+    name: string;
+    vehicle_type: string;
+    provider: string;
+    lat?: number;
+    lng?: number;
+  } | null;
   max_transit_minutes: number;
   checklist_completed: boolean;
   picked_up_at: string | null;
@@ -55,6 +71,9 @@ export function RiderDeliveryClient({
   const [transitSecondsLeft, setTransitSecondsLeft] = useState<number | null>(null);
   const [guideCompleted, setGuideCompleted] = useState(true);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [gpsStatus, setGpsStatus] = useState<string>('Idle');
+  const [simStep, setSimStep] = useState(0);
+  const [simulating, setSimulating] = useState(false);
 
   useEffect(() => {
     try {
@@ -134,10 +153,76 @@ export function RiderDeliveryClient({
     }
   }
 
-  const canAccept = ['approved', 'rider_assigned'].includes(delivery.status);
+  const pushLocation = useCallback(
+    async (lat: number, lng: number) => {
+      try {
+        const res = await fetch(`/api/deliveries/${deliveryId}/location`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lat, lng }),
+        });
+        const json = await res.json();
+        if (res.ok) {
+          setGpsStatus(
+            `Live GPS sent (${json.remaining_km?.toFixed?.(1) ?? '?'} km · ETA ~${json.eta_minutes ?? '?'} min)`
+          );
+        }
+      } catch {
+        setGpsStatus('GPS sync paused (network)');
+      }
+    },
+    [deliveryId]
+  );
+
+  // Real browser GPS watchPosition while rider is picked_up or in_transit
+  useEffect(() => {
+    if (!['picked_up', 'in_transit'].includes(delivery.status)) return;
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setGpsStatus('Geolocation unavailable — use Simulate Movement');
+      return;
+    }
+
+    setGpsStatus('Starting live GPS...');
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        pushLocation(pos.coords.latitude, pos.coords.longitude);
+      },
+      () => {
+        setGpsStatus('Indoor GPS weak/denied — use Simulate Movement');
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+    );
+
+    return () => {
+      navigator.geolocation.clearWatch(watchId);
+    };
+  }, [delivery.status, pushLocation]);
+
+  async function handleSimulateMovement() {
+    setSimulating(true);
+    try {
+      const startLat = delivery.pickup_bank?.lat ?? 19.0022;
+      const startLng = delivery.pickup_bank?.lng ?? 72.8415;
+      const endLat = delivery.drop_lat ?? 19.076;
+      const endLng = delivery.drop_lng ?? 72.8777;
+      const nextStep = Math.min(5, simStep + 1);
+      const frac = nextStep / 5;
+      const lat = startLat + (endLat - startLat) * frac;
+      const lng = startLng + (endLng - startLng) * frac;
+      setSimStep(nextStep >= 5 ? 0 : nextStep);
+      await pushLocation(lat, lng);
+    } finally {
+      setSimulating(false);
+    }
+  }
+
+  const canAccept = ['reserved', 'pending_bank_approval', 'approved', 'rider_assigned'].includes(
+    delivery.status
+  );
   const needsTraining = delivery.status === 'rider_accepted' && !delivery.checklist_completed;
   const readyForPickup =
-    delivery.status === 'training_completed' || (delivery.checklist_completed && delivery.status === 'rider_accepted');
+    delivery.status === 'training_completed' ||
+    (delivery.checklist_completed && delivery.status === 'rider_accepted');
   const inTransit = ['picked_up', 'in_transit'].includes(delivery.status);
 
   const tMins =
@@ -235,8 +320,8 @@ export function RiderDeliveryClient({
 
         {delivery.status === 'pending_bank_approval' && (
           <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs font-medium text-amber-900">
-            Waiting for blood bank staff to approve the prescription on{' '}
-            <strong>/bank/deliveries</strong> before you can accept this dispatch.
+            Waiting for blood bank staff to approve on <strong>/bank/deliveries</strong> — or
+            click <strong>Accept Job</strong> below for live stage demo dispatch.
           </div>
         )}
 
@@ -248,7 +333,31 @@ export function RiderDeliveryClient({
             className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-red-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-red-700 disabled:opacity-60"
           >
             <Bike className="h-4 w-4" />
-            {busy ? 'Accepting...' : 'Accept Special Medical Delivery'}
+            {busy ? 'Accepting...' : 'Accept Job'}
+          </button>
+        )}
+
+        {readyForPickup && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => postAction({ action: 'confirm_pickup' })}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-amber-700 disabled:opacity-60"
+          >
+            <Package className="h-4 w-4" />
+            {busy ? 'Confirming Pickup...' : 'Confirm Pickup (Cold Box Sealed)'}
+          </button>
+        )}
+
+        {delivery.status === 'picked_up' && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => postAction({ action: 'start_transit' })}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-blue-700 disabled:opacity-60"
+          >
+            <Navigation className="h-4 w-4" />
+            {busy ? 'Starting Transit...' : 'Start Transit (Enable Live GPS)'}
           </button>
         )}
       </div>
@@ -317,6 +426,21 @@ export function RiderDeliveryClient({
             </span>
           </div>
 
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-white px-4 py-2.5 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-medium text-zinc-700">
+              <Navigation className="h-4 w-4 text-blue-600" />
+              {gpsStatus}
+            </span>
+            <button
+              type="button"
+              disabled={simulating}
+              onClick={handleSimulateMovement}
+              className="rounded-xl bg-blue-600 px-3.5 py-1.5 font-bold text-white hover:bg-blue-700 disabled:opacity-60"
+            >
+              {simulating ? 'Updating...' : 'Simulate Movement'}
+            </button>
+          </div>
+
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -326,22 +450,22 @@ export function RiderDeliveryClient({
           >
             <div className="flex-1">
               <label className="block text-xs font-semibold text-zinc-700">
-                Enter Patient&apos;s 6-Digit Delivery OTP to Complete Drop-Off
+                Enter Patient&apos;s 4-Digit Handover OTP to Complete Drop-Off
               </label>
               <input
                 type="text"
                 required
                 maxLength={6}
-                pattern="\d{6}"
+                pattern="\d{4,6}"
                 value={dropOtp}
                 onChange={(e) => setDropOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                placeholder="e.g., 482910"
+                placeholder="e.g., 4829"
                 className="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2 font-mono text-base font-bold tracking-widest outline-none focus:border-red-400 focus:bg-white"
               />
             </div>
             <button
               type="submit"
-              disabled={busy || dropOtp.length !== 6}
+              disabled={busy || dropOtp.length < 4}
               className="rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-60"
             >
               {busy ? 'Verifying OTP...' : 'Verify OTP & Complete Delivery'}

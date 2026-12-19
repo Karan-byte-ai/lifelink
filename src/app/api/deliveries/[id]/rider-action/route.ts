@@ -9,10 +9,11 @@ import {
   verifyDeliveryCodeHash,
 } from '@/lib/delivery/crypto';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
-import { logger } from '@/lib/logger';
 
 const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('accept') }),
+  z.object({ action: z.literal('confirm_pickup') }),
+  z.object({ action: z.literal('start_transit') }),
   z.object({
     action: z.literal('complete_training'),
     checklist: z.object({
@@ -26,7 +27,10 @@ const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('regenerate_pickup_code') }),
   z.object({
     action: z.literal('complete_dropoff'),
-    otp: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit patient delivery OTP'),
+    otp: z
+      .string()
+      .trim()
+      .regex(/^\d{4,6}$/, 'Enter the 4-digit patient handover OTP'),
   }),
 ]);
 
@@ -34,7 +38,7 @@ export async function POST(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const rl = checkRateLimit(`rider-action:${getClientIp(req.headers)}`, 25, 60_000);
+  const rl = checkRateLimit(`rider-action:${getClientIp(req.headers)}`, 40, 60_000);
   if (!rl.allowed) {
     return NextResponse.json(
       { error: 'Too many requests. Please wait a moment.' },
@@ -68,8 +72,13 @@ export async function POST(
 
   const body = parsed.data;
 
+  // 1. Accept Job (works from reserved / pending_bank_approval / approved / rider_assigned for instant demo flow)
   if (body.action === 'accept') {
-    if (!['approved', 'rider_assigned'].includes(delivery.status)) {
+    if (
+      !['reserved', 'pending_bank_approval', 'approved', 'rider_assigned'].includes(
+        delivery.status
+      )
+    ) {
       return NextResponse.json(
         { error: `Cannot accept delivery while status is ${delivery.status}.` },
         { status: 400 }
@@ -83,13 +92,72 @@ export async function POST(
 
     await admin.from('delivery_events').insert({
       delivery_id: id,
-      event: 'Assigned rider accepted the special medical delivery',
+      event: 'Assigned rider accepted the job',
       actor: 'rider',
     });
 
     return NextResponse.json({ ok: true, status: 'rider_accepted' });
   }
 
+  // 2. Confirm Pickup -> status: picked_up
+  if (body.action === 'confirm_pickup') {
+    if (
+      !['rider_accepted', 'training_completed', 'rider_assigned', 'approved'].includes(
+        delivery.status
+      )
+    ) {
+      return NextResponse.json(
+        { error: `Cannot confirm pickup while status is ${delivery.status}.` },
+        { status: 400 }
+      );
+    }
+
+    const now = new Date().toISOString();
+    await admin
+      .from('deliveries')
+      .update({
+        status: 'picked_up',
+        picked_up_at: delivery.picked_up_at ?? now,
+      })
+      .eq('id', id);
+
+    await admin.from('delivery_events').insert({
+      delivery_id: id,
+      event: 'Rider confirmed pickup of sealed cold box from blood bank',
+      actor: 'rider',
+    });
+
+    return NextResponse.json({ ok: true, status: 'picked_up', picked_up_at: now });
+  }
+
+  // 3. Start Transit -> status: in_transit
+  if (body.action === 'start_transit') {
+    if (!['picked_up', 'rider_accepted', 'training_completed'].includes(delivery.status)) {
+      return NextResponse.json(
+        { error: `Cannot start transit while status is ${delivery.status}.` },
+        { status: 400 }
+      );
+    }
+
+    const now = new Date().toISOString();
+    await admin
+      .from('deliveries')
+      .update({
+        status: 'in_transit',
+        picked_up_at: delivery.picked_up_at ?? now,
+      })
+      .eq('id', id);
+
+    await admin.from('delivery_events').insert({
+      delivery_id: id,
+      event: 'Rider started transit · Live GPS tracking active',
+      actor: 'rider',
+    });
+
+    return NextResponse.json({ ok: true, status: 'in_transit', picked_up_at: now });
+  }
+
+  // 4. Safe-handling training & 6-digit pickup code
   if (body.action === 'complete_training' || body.action === 'regenerate_pickup_code') {
     if (
       body.action === 'complete_training' &&
@@ -134,10 +202,11 @@ export async function POST(
     });
   }
 
+  // 5. Complete Drop-Off with 4-digit Handover OTP -> status: delivered
   if (body.action === 'complete_dropoff') {
     if (!['picked_up', 'in_transit'].includes(delivery.status)) {
       return NextResponse.json(
-        { error: 'Blood bank must verify pickup and hand over the cold box first.' },
+        { error: 'Confirm pickup and start transit before completing drop-off.' },
         { status: 400 }
       );
     }
@@ -154,7 +223,7 @@ export async function POST(
       new Date(delivery.delivery_otp_expires_at).getTime() < Date.now()
     ) {
       return NextResponse.json(
-        { error: 'Delivery OTP has expired. Ask patient to generate a new OTP.' },
+        { error: 'Handover OTP has expired. Ask patient to generate a new OTP.' },
         { status: 400 }
       );
     }
@@ -169,7 +238,7 @@ export async function POST(
 
       return NextResponse.json(
         {
-          error: `Incorrect Delivery OTP (${MAX_CODE_ATTEMPTS - nextAttempts} attempts remaining).`,
+          error: `Incorrect Handover OTP (${MAX_CODE_ATTEMPTS - nextAttempts} attempts remaining).`,
         },
         { status: 400 }
       );
@@ -193,11 +262,11 @@ export async function POST(
 
     await admin.from('delivery_events').insert({
       delivery_id: id,
-      event: 'Delivery OTP verified · Medical package delivered to patient/family',
+      event: 'Handover OTP verified · Medical package delivered to patient/hospital',
       actor: 'rider',
     });
 
-    return NextResponse.json({ ok: true, status: 'delivered' });
+    return NextResponse.json({ ok: true, status: 'delivered', delivered_at: now });
   }
 
   return NextResponse.json({ error: 'Unsupported action' }, { status: 400 });
