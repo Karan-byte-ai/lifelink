@@ -208,10 +208,68 @@ export default function LiveDeliveryMap({
       zoomControl: true,
     });
 
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
+    // Free, no-key Leaflet tile layers: Street Map (default) + Esri Satellite View
+    const streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19,
     }).addTo(map);
+
+    const satelliteLayer = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      {
+        attribution: 'Tiles &copy; Esri',
+        maxZoom: 19,
+      }
+    );
+
+    L.control
+      .layers(
+        {
+          'Street Map': streetLayer,
+          'Satellite View': satelliteLayer,
+        },
+        undefined,
+        { position: 'topright' }
+      )
+      .addTo(map);
+
+    // Subtle markers for all Mumbai Blood Banks from /api/banks
+    const otherBanksGroup = L.layerGroup().addTo(map);
+    fetch('/api/banks')
+      .then((res) => res.json())
+      .then((json) => {
+        if (!mapRef.current || !Array.isArray(json?.banks)) return;
+        for (const bank of json.banks) {
+          if (
+            typeof bank.lat !== 'number' ||
+            typeof bank.lng !== 'number' ||
+            (Math.abs(bank.lat - safePickupLat) < 0.0005 &&
+              Math.abs(bank.lng - safePickupLng) < 0.0005)
+          ) {
+            continue;
+          }
+          const isGov = bank.type === 'gov';
+          const dot = L.circleMarker([bank.lat, bank.lng], {
+            radius: 5,
+            color: '#ffffff',
+            weight: 1.5,
+            fillColor: isGov ? '#059669' : '#0284c7',
+            fillOpacity: 0.78,
+          });
+          const typeLabel = isGov ? 'Government Blood Bank' : 'Private Blood Bank';
+          dot.bindTooltip(`${bank.name} (${isGov ? 'Gov' : 'Private'})`, { direction: 'top' });
+          dot.bindPopup(
+            `<div style="font-family:system-ui,sans-serif;font-size:12px;">
+              <b>${escapeHtml(bank.name)}</b><br/>
+              <span style="color:#52525b;">${typeLabel}</span>
+            </div>`
+          );
+          dot.addTo(otherBanksGroup);
+        }
+      })
+      .catch(() => {
+        // ignore background bank marker fetch errors
+      });
 
     const pickupIcon = L.divIcon({
       html: buildTeardropPinSvg(MAP_PIN_COLORS.none, 'hospital'),
