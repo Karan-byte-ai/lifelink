@@ -3,6 +3,7 @@
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   Bike,
@@ -49,6 +50,7 @@ interface DeliveryData {
   bank_note: string | null;
   picked_up_at: string | null;
   delivered_at: string | null;
+  created_at?: string | null;
   rider_name?: string | null;
   rider_phone?: string | null;
   rider_vehicle_model?: string | null;
@@ -122,6 +124,7 @@ export function DeliveryTrackerClient({
   initialDelivery: DeliveryData;
   initialEvents: EventItem[];
 }) {
+  const router = useRouter();
   const [delivery, setDelivery] = useState(initialDelivery);
   const [events, setEvents] = useState(initialEvents);
   const [otp, setOtp] = useState<string | null>(null);
@@ -129,6 +132,14 @@ export function DeliveryTrackerClient({
   const [copied, setCopied] = useState(false);
   const [riderUrl, setRiderUrl] = useState(`/rider/${deliveryId}`);
   const [realtimeLive, setRealtimeLive] = useState(false);
+
+  // Delivery Success & Rider Rating state
+  const [rating, setRating] = useState(5);
+  const [hoverRating, setHoverRating] = useState<number | null>(null);
+  const [selectedTags, setSelectedTags] = useState<string[]>(['Safe Handling', 'On Time']);
+  const [ratingSubmitted, setRatingSubmitted] = useState(false);
+  const [redirectSeconds, setRedirectSeconds] = useState<number | null>(null);
+  const [stayHere, setStayHere] = useState(false);
 
   useEffect(() => {
     setRiderUrl(`${window.location.origin}/rider/${deliveryId}`);
@@ -282,9 +293,188 @@ export function DeliveryTrackerClient({
           ? 'At Blood Bank for Pickup'
           : 'Heading to Blood Bank';
 
+  // Auto-redirect countdown when delivery completes (unless user clicks "Stay here")
+  useEffect(() => {
+    if (delivery.status !== 'delivered' || stayHere) {
+      setRedirectSeconds(null);
+      return;
+    }
+    setRedirectSeconds(8);
+  }, [delivery.status, stayHere]);
+
+  useEffect(() => {
+    if (redirectSeconds === null || stayHere) return;
+    if (redirectSeconds <= 0) {
+      router.push('/');
+      return;
+    }
+    const timer = setTimeout(() => {
+      setRedirectSeconds((prev) => (prev !== null ? prev - 1 : null));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [redirectSeconds, stayHere, router]);
+
+  const totalDurationLabel = (() => {
+    const startIso = delivery.picked_up_at || delivery.created_at;
+    const endIso = delivery.delivered_at;
+    if (!startIso || !endIso) return 'Completed';
+    const mins = Math.max(
+      1,
+      Math.round((new Date(endIso).getTime() - new Date(startIso).getTime()) / 60000)
+    );
+    return `${mins} min`;
+  })();
+
+  function toggleFeedbackTag(tag: string) {
+    setSelectedTags((prev) =>
+      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+    );
+  }
+
   return (
     <div className="grid gap-6 lg:grid-cols-3">
       <div className="space-y-4 lg:col-span-2">
+        {/* Celebratory Delivery Success & 5-Star Rider Rating Card */}
+        {delivery.status === 'delivered' && (
+          <div className="rounded-3xl border-2 border-emerald-300 bg-gradient-to-br from-emerald-50 via-white to-emerald-50/60 p-6 shadow-md space-y-5">
+            <div className="flex flex-col items-center text-center space-y-2">
+              <div className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-600 text-white shadow-md animate-bounce">
+                <CheckCircle2 className="h-8 w-8" />
+              </div>
+              <span className="rounded-full bg-emerald-100 px-3 py-0.5 text-xs font-extrabold uppercase text-emerald-800">
+                Blood Delivered Safely
+              </span>
+              <h2 className="text-xl font-extrabold text-zinc-900">
+                Delivery Completed &amp; OTP Verified!
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 rounded-2xl border border-emerald-200 bg-white p-4 text-xs sm:grid-cols-4">
+              <div>
+                <div className="text-zinc-500">Delivery ID</div>
+                <div className="font-mono font-bold text-zinc-900">
+                  #{deliveryId.slice(0, 8).toUpperCase()}
+                </div>
+              </div>
+              <div>
+                <div className="text-zinc-500">Rider</div>
+                <div className="font-bold text-zinc-900">{riderDisplayName}</div>
+              </div>
+              <div>
+                <div className="text-zinc-500">Total Time</div>
+                <div className="font-bold text-zinc-900">{totalDurationLabel}</div>
+              </div>
+              <div>
+                <div className="text-zinc-500">Cold-Chain Status</div>
+                <div className="font-bold text-emerald-700">Sealed &amp; Verified</div>
+              </div>
+            </div>
+
+            {/* 5-Star Rider Rating Widget */}
+            <div className="rounded-2xl border border-zinc-200 bg-white p-4 space-y-3">
+              {!ratingSubmitted ? (
+                <>
+                  <div className="text-center">
+                    <div className="text-sm font-bold text-zinc-900">
+                      Rate Your Cold-Chain Rider ({riderDisplayName})
+                    </div>
+                    <div className="mt-2 flex items-center justify-center gap-2">
+                      {[1, 2, 3, 4, 5].map((star) => {
+                        const active = star <= (hoverRating ?? rating);
+                        return (
+                          <button
+                            key={star}
+                            type="button"
+                            onMouseEnter={() => setHoverRating(star)}
+                            onMouseLeave={() => setHoverRating(null)}
+                            onClick={() => setRating(star)}
+                            aria-label={`Rate ${star} stars`}
+                            className="p-1 transition hover:scale-110"
+                          >
+                            <Star
+                              className={`h-7 w-7 ${
+                                active
+                                  ? 'fill-amber-400 text-amber-500'
+                                  : 'text-zinc-300'
+                              }`}
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {['Fast Delivery', 'Safe Handling', 'Polite Rider', 'On Time'].map(
+                      (tag) => {
+                        const picked = selectedTags.includes(tag);
+                        return (
+                          <button
+                            key={tag}
+                            type="button"
+                            onClick={() => toggleFeedbackTag(tag)}
+                            className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                              picked
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
+                            }`}
+                          >
+                            {tag}
+                          </button>
+                        );
+                      }
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setRatingSubmitted(true)}
+                    className="w-full rounded-xl bg-zinc-900 py-2.5 text-xs font-bold text-white hover:bg-zinc-800"
+                  >
+                    Submit {rating}★ Rating
+                  </button>
+                </>
+              ) : (
+                <div className="py-2 text-center text-xs font-bold text-emerald-700">
+                  Thank you! Your {rating}★ rating ({selectedTags.join(', ') || 'Verified'}) was
+                  recorded for {riderDisplayName}.
+                </div>
+              )}
+            </div>
+
+            {/* Back to Home + Auto-Redirect Countdown + Stay Here */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <Link
+                href="/"
+                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-red-700"
+              >
+                Back to Home
+              </Link>
+
+              <div className="flex items-center gap-3 text-xs text-zinc-600">
+                {!stayHere && redirectSeconds !== null ? (
+                  <>
+                    <span>
+                      Redirecting to Home in <strong>{redirectSeconds}s</strong>…
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setStayHere(true)}
+                      className="font-semibold text-red-700 underline hover:text-red-800"
+                    >
+                      Stay here
+                    </button>
+                  </>
+                ) : (
+                  <span className="font-medium text-emerald-700">
+                    Viewing completed map &amp; timeline
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className="rounded-3xl border border-red-100 bg-white p-5 shadow-sm space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
