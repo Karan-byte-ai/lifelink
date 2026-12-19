@@ -70,21 +70,28 @@ export function RiderGuideModal({
   if (!open) return null;
 
   const progressPct = Math.round(((currentIndex + 1) / SLIDES.length) * 100);
-  const canSubmit = (reachedLastSlide || currentIndex === SLIDES.length - 1) && confirmed;
+  const onFinalSlide = reachedLastSlide || currentIndex === SLIDES.length - 1;
+  const canSubmit = onFinalSlide && confirmed;
+  const showCloseButton = canDismiss || onFinalSlide;
 
   function goToSlide(index: number) {
     setIsPaused(true);
     setCurrentIndex(Math.max(0, Math.min(SLIDES.length - 1, index)));
   }
 
-  function handleStartRiding() {
-    if (!canSubmit) return;
+  function handleDismiss() {
     try {
       localStorage.setItem(RIDER_GUIDE_STORAGE_KEY, 'true');
     } catch {
       // ignore storage errors
     }
     onComplete();
+    onClose?.();
+  }
+
+  function handleStartRiding() {
+    if (!canSubmit) return;
+    handleDismiss();
   }
 
   return (
@@ -113,12 +120,12 @@ export function RiderGuideModal({
             <span className="rounded-full bg-black/25 px-2.5 py-1 text-xs font-bold">
               {currentIndex + 1} / {SLIDES.length}
             </span>
-            {canDismiss && onClose && (
+            {showCloseButton && (
               <button
                 type="button"
-                onClick={onClose}
+                onClick={handleDismiss}
                 aria-label="Close Rider Guide"
-                className="rounded-full p-1 text-white hover:bg-white/20"
+                className="rounded-full bg-black/20 p-1 text-white transition hover:bg-white/25"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -127,20 +134,21 @@ export function RiderGuideModal({
         </div>
 
         {/* Progress Bar */}
-        <div className="h-1.5 w-full bg-zinc-200">
+        <div className="h-1.5 w-full shrink-0 bg-zinc-200">
           <div
             className="h-full bg-red-600 transition-all duration-300"
             style={{ width: `${progressPct}%` }}
           />
         </div>
 
-        {/* Slide Viewer */}
-        <div className="relative bg-zinc-950">
-          <img
-            src={SLIDES[currentIndex].src}
-            alt={SLIDES[currentIndex].alt}
-            className="h-[260px] w-full object-contain sm:h-[420px]"
-          />
+        {/* Scrollable Slide Viewer + Controls */}
+        <div className="flex-1 overflow-y-auto">
+          <div className="relative bg-zinc-950">
+            <img
+              src={SLIDES[currentIndex].src}
+              alt={SLIDES[currentIndex].alt}
+              className="h-[200px] w-full object-contain sm:h-[290px] md:h-[340px]"
+            />
 
           <button
             type="button"
@@ -178,7 +186,7 @@ export function RiderGuideModal({
         </div>
 
         {/* Controls, Dots & Compulsory Confirmation */}
-        <div className="space-y-3 bg-white p-4 sm:p-5">
+        <div className="space-y-2.5 bg-white p-3.5 sm:p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <button
               type="button"
@@ -241,13 +249,14 @@ export function RiderGuideModal({
             type="button"
             disabled={!canSubmit}
             onClick={handleStartRiding}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-red-600 px-5 py-3 text-sm font-extrabold text-white shadow-sm hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-zinc-300"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-red-600 px-5 py-2.5 text-sm font-extrabold text-white shadow-sm hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-zinc-300"
           >
             <ShieldCheck className="h-4 w-4" />
             {canSubmit
               ? 'I Understand / Start Riding'
               : `Reach Slide 5 & Check Confirmation (${currentIndex + 1}/5)`}
           </button>
+        </div>
         </div>
       </div>
     </div>
