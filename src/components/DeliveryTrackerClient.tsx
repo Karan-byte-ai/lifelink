@@ -57,6 +57,7 @@ interface DeliveryData {
   rider_vehicle_number?: string | null;
   rider_lat?: number | null;
   rider_lng?: number | null;
+  rider_updated_at?: string | null;
   blood_banks: {
     name: string;
     address: string;
@@ -594,6 +595,8 @@ export function DeliveryTrackerClient({
           {/* Live Tracking Map */}
           <LiveDeliveryMap
             status={delivery.status}
+            provider={delivery.provider}
+            vehicleModel={riderVehicleModel}
             pickupLat={pickupLat}
             pickupLng={pickupLng}
             pickupName={delivery.blood_banks?.name ?? 'Blood Bank'}
@@ -603,6 +606,15 @@ export function DeliveryTrackerClient({
             riderLat={riderLat}
             riderLng={riderLng}
             riderName={riderDisplayName}
+            riderAssignedAt={
+              events.find((e) => e.event.toLowerCase().includes('accepted') || e.event.toLowerCase().includes('dispatched'))
+                ?.created_at ?? delivery.created_at
+            }
+            inTransitAt={
+              events.find((e) => e.event.toLowerCase().includes('started transit'))
+                ?.created_at ?? delivery.picked_up_at
+            }
+            riderUpdatedAt={delivery.rider_updated_at}
           />
 
           <div className="grid gap-3 rounded-2xl border border-zinc-200 bg-zinc-50 p-4 text-xs sm:grid-cols-2">
