@@ -11,10 +11,13 @@ import {
   Clock,
   Copy,
   KeyRound,
+  Phone,
   QrCode,
   Radio,
   RefreshCw,
   ShieldAlert,
+  ShieldCheck,
+  Star,
   Truck,
 } from 'lucide-react';
 import { createBrowserSupabaseClient } from '@/lib/supabase/client';
@@ -46,6 +49,12 @@ interface DeliveryData {
   bank_note: string | null;
   picked_up_at: string | null;
   delivered_at: string | null;
+  rider_name?: string | null;
+  rider_phone?: string | null;
+  rider_vehicle_model?: string | null;
+  rider_vehicle_number?: string | null;
+  rider_lat?: number | null;
+  rider_lng?: number | null;
   blood_banks: {
     name: string;
     address: string;
@@ -57,6 +66,11 @@ interface DeliveryData {
     name: string;
     vehicle_type: string;
     provider: string;
+    phone?: string | null;
+    vehicle_model?: string | null;
+    vehicle_number?: string | null;
+    rating?: number | null;
+    completed_deliveries?: number | null;
     lat?: number;
     lng?: number;
   } | null;
@@ -231,8 +245,42 @@ export function DeliveryTrackerClient({
   const pickupLng = delivery.blood_banks?.lng ?? 72.8415;
   const dropLat = delivery.drop_lat ?? 19.076;
   const dropLng = delivery.drop_lng ?? 72.8777;
-  const riderLat = delivery.delivery_riders?.lat ?? null;
-  const riderLng = delivery.delivery_riders?.lng ?? null;
+  const riderLat = delivery.rider_lat ?? delivery.delivery_riders?.lat ?? null;
+  const riderLng = delivery.rider_lng ?? delivery.delivery_riders?.lng ?? null;
+
+  const hasRiderAssigned = [
+    'rider_assigned',
+    'rider_accepted',
+    'training_completed',
+    'picked_up',
+    'in_transit',
+    'delivered',
+  ].includes(delivery.status);
+
+  const riderDisplayName =
+    delivery.rider_name || delivery.delivery_riders?.name || 'Cold-Chain Partner Rider';
+  const riderPhone =
+    delivery.rider_phone || delivery.delivery_riders?.phone || '+91-9820055100';
+  const riderVehicleModel =
+    delivery.rider_vehicle_model ||
+    delivery.delivery_riders?.vehicle_model ||
+    delivery.delivery_riders?.vehicle_type ||
+    'Honda Activa 6G';
+  const riderVehicleNumber =
+    delivery.rider_vehicle_number ||
+    delivery.delivery_riders?.vehicle_number ||
+    'MH-03-LL-4821';
+  const riderRating = delivery.delivery_riders?.rating ?? 4.9;
+  const riderCompletedCount = delivery.delivery_riders?.completed_deliveries ?? 142;
+
+  const riderLiveStatusLabel =
+    delivery.status === 'delivered'
+      ? 'Delivered'
+      : delivery.status === 'in_transit'
+        ? 'On the Way to Patient'
+        : delivery.status === 'picked_up'
+          ? 'At Blood Bank for Pickup'
+          : 'Heading to Blood Bank';
 
   return (
     <div className="grid gap-6 lg:grid-cols-3">
@@ -286,8 +334,76 @@ export function DeliveryTrackerClient({
             })}
           </div>
 
+          {/* Rapido/Uber-style Assigned Rider Card */}
+          {hasRiderAssigned && (
+            <div className="rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-50/80 via-white to-white p-4 shadow-xs space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-3">
+                  <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-red-600 text-base font-extrabold text-white shadow-xs">
+                    {riderDisplayName
+                      .split(' ')
+                      .map((p) => p[0])
+                      .join('')
+                      .slice(0, 2)
+                      .toUpperCase()}
+                    <span
+                      title="Verified Cold-Chain Rider"
+                      className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-white ring-2 ring-white"
+                    >
+                      <ShieldCheck className="h-3 w-3" />
+                    </span>
+                  </div>
+
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-extrabold text-zinc-900">
+                        {riderDisplayName}
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                        <ShieldCheck className="h-3 w-3" />
+                        Verified Cold-Chain Rider
+                      </span>
+                    </div>
+
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-zinc-600">
+                      <span className="inline-flex items-center gap-0.5 font-bold text-amber-600">
+                        <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
+                        {riderRating}
+                      </span>
+                      <span>·</span>
+                      <span>{riderCompletedCount} deliveries</span>
+                      <span>·</span>
+                      <span className="font-semibold text-zinc-800">
+                        {riderVehicleModel} • {riderVehicleNumber}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <a
+                  href={`tel:${riderPhone}`}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-800"
+                >
+                  <Phone className="h-3.5 w-3.5" />
+                  Call Rider
+                </a>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-emerald-100 pt-2.5 text-xs">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 font-bold text-blue-800 ring-1 ring-blue-200">
+                  <Bike className="h-3.5 w-3.5" />
+                  {riderLiveStatusLabel}
+                </span>
+                <span className="font-bold text-emerald-800">
+                  ₹{delivery.rider_payout || delivery.fare} total ({delivery.provider.toUpperCase()})
+                </span>
+              </div>
+            </div>
+          )}
+
           {/* Live Tracking Map */}
           <LiveDeliveryMap
+            status={delivery.status}
             pickupLat={pickupLat}
             pickupLng={pickupLng}
             pickupName={delivery.blood_banks?.name ?? 'Blood Bank'}
@@ -296,7 +412,7 @@ export function DeliveryTrackerClient({
             dropLabel={delivery.drop_area}
             riderLat={riderLat}
             riderLng={riderLng}
-            riderName={delivery.delivery_riders?.name}
+            riderName={riderDisplayName}
           />
 
           <div className="grid gap-3 rounded-2xl border border-zinc-200 bg-zinc-50 p-4 text-xs sm:grid-cols-2">

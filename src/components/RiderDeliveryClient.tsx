@@ -46,6 +46,9 @@ interface RiderDeliveryView {
     name: string;
     vehicle_type: string;
     provider: string;
+    phone?: string | null;
+    vehicle_model?: string | null;
+    vehicle_number?: string | null;
     lat?: number;
     lng?: number;
   } | null;
@@ -53,6 +56,10 @@ interface RiderDeliveryView {
   checklist_completed: boolean;
   picked_up_at: string | null;
   delivered_at: string | null;
+  rider_name?: string | null;
+  rider_phone?: string | null;
+  rider_vehicle_model?: string | null;
+  rider_vehicle_number?: string | null;
 }
 
 export function RiderDeliveryClient({
@@ -74,6 +81,59 @@ export function RiderDeliveryClient({
   const [gpsStatus, setGpsStatus] = useState<string>('Idle');
   const [simStep, setSimStep] = useState(0);
   const [simulating, setSimulating] = useState(false);
+
+  const [riderName, setRiderName] = useState(
+    initialData.rider_name || initialData.rider?.name || 'Sameer K.'
+  );
+  const [riderPhone, setRiderPhone] = useState(
+    initialData.rider_phone || initialData.rider?.phone || '+91-9820055100'
+  );
+  const [riderVehicleModel, setRiderVehicleModel] = useState(
+    initialData.rider_vehicle_model ||
+      initialData.rider?.vehicle_model ||
+      initialData.rider?.vehicle_type ||
+      'Honda Activa 6G'
+  );
+  const [riderVehicleNumber, setRiderVehicleNumber] = useState(
+    initialData.rider_vehicle_number ||
+      initialData.rider?.vehicle_number ||
+      'MH-03-LL-4821'
+  );
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('lifelink_rider_profile');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (!initialData.rider_name && parsed.name) setRiderName(parsed.name);
+        if (!initialData.rider_phone && parsed.phone) setRiderPhone(parsed.phone);
+        if (!initialData.rider_vehicle_model && parsed.vehicleModel) {
+          setRiderVehicleModel(parsed.vehicleModel);
+        }
+        if (!initialData.rider_vehicle_number && parsed.vehicleNumber) {
+          setRiderVehicleNumber(parsed.vehicleNumber);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }, [initialData.rider_name, initialData.rider_phone, initialData.rider_vehicle_model, initialData.rider_vehicle_number]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        'lifelink_rider_profile',
+        JSON.stringify({
+          name: riderName,
+          phone: riderPhone,
+          vehicleModel: riderVehicleModel,
+          vehicleNumber: riderVehicleNumber,
+        })
+      );
+    } catch {
+      // ignore
+    }
+  }, [riderName, riderPhone, riderVehicleModel, riderVehicleNumber]);
 
   useEffect(() => {
     try {
@@ -174,9 +234,17 @@ export function RiderDeliveryClient({
     [deliveryId]
   );
 
-  // Real browser GPS watchPosition while rider is picked_up or in_transit
+  const isActiveTrackingStage = [
+    'rider_assigned',
+    'rider_accepted',
+    'training_completed',
+    'picked_up',
+    'in_transit',
+  ].includes(delivery.status);
+
+  // Real browser GPS watchPosition across all active stages (en route to bank -> at bank -> in transit)
   useEffect(() => {
-    if (!['picked_up', 'in_transit'].includes(delivery.status)) return;
+    if (!isActiveTrackingStage) return;
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       setGpsStatus('Geolocation unavailable — use Simulate Movement');
       return;
@@ -196,19 +264,31 @@ export function RiderDeliveryClient({
     return () => {
       navigator.geolocation.clearWatch(watchId);
     };
-  }, [delivery.status, pushLocation]);
+  }, [isActiveTrackingStage, pushLocation]);
 
   async function handleSimulateMovement() {
     setSimulating(true);
     try {
-      const startLat = delivery.pickup_bank?.lat ?? 19.0022;
-      const startLng = delivery.pickup_bank?.lng ?? 72.8415;
-      const endLat = delivery.drop_lat ?? 19.076;
-      const endLng = delivery.drop_lng ?? 72.8777;
+      const bankLat = delivery.pickup_bank?.lat ?? 19.0022;
+      const bankLng = delivery.pickup_bank?.lng ?? 72.8415;
+      const dropLat = delivery.drop_lat ?? 19.076;
+      const dropLng = delivery.drop_lng ?? 72.8777;
+
+      const isBeforePickup = [
+        'rider_assigned',
+        'rider_accepted',
+        'training_completed',
+      ].includes(delivery.status);
+
+      const startLat = isBeforePickup ? bankLat - 0.025 : bankLat;
+      const startLng = isBeforePickup ? bankLng - 0.02 : bankLng;
+      const targetLat = isBeforePickup ? bankLat : dropLat;
+      const targetLng = isBeforePickup ? bankLng : dropLng;
+
       const nextStep = Math.min(5, simStep + 1);
       const frac = nextStep / 5;
-      const lat = startLat + (endLat - startLat) * frac;
-      const lng = startLng + (endLng - startLng) * frac;
+      const lat = startLat + (targetLat - startLat) * frac;
+      const lng = startLng + (targetLng - startLng) * frac;
       setSimStep(nextStep >= 5 ? 0 : nextStep);
       await pushLocation(lat, lng);
     } finally {
@@ -326,15 +406,96 @@ export function RiderDeliveryClient({
         )}
 
         {canAccept && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => postAction({ action: 'accept' })}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-red-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-red-700 disabled:opacity-60"
-          >
-            <Bike className="h-4 w-4" />
-            {busy ? 'Accepting...' : 'Accept Job'}
-          </button>
+          <div className="space-y-3 rounded-2xl border border-zinc-200 bg-zinc-50 p-4">
+            <div className="text-xs font-bold text-zinc-900">
+              Your Rider Details (shown live to hospital &amp; patient)
+            </div>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <div>
+                <label className="block text-[11px] font-semibold text-zinc-600">
+                  Rider Name
+                </label>
+                <input
+                  type="text"
+                  value={riderName}
+                  onChange={(e) => setRiderName(e.target.value)}
+                  placeholder="e.g., Sameer K."
+                  className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-red-400"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-zinc-600">
+                  Mobile Number
+                </label>
+                <input
+                  type="tel"
+                  value={riderPhone}
+                  onChange={(e) => setRiderPhone(e.target.value)}
+                  placeholder="+91-9820055100"
+                  className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-red-400"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-zinc-600">
+                  Vehicle Model
+                </label>
+                <input
+                  type="text"
+                  value={riderVehicleModel}
+                  onChange={(e) => setRiderVehicleModel(e.target.value)}
+                  placeholder="e.g., Honda Activa 6G"
+                  className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-red-400"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-zinc-600">
+                  Plate Number
+                </label>
+                <input
+                  type="text"
+                  value={riderVehicleNumber}
+                  onChange={(e) => setRiderVehicleNumber(e.target.value.toUpperCase())}
+                  placeholder="e.g., MH-03-LL-4821"
+                  className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 font-mono text-xs font-bold outline-none focus:border-red-400"
+                />
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={busy || !riderName.trim() || !riderPhone.trim()}
+              onClick={() =>
+                postAction({
+                  action: 'accept',
+                  rider_name: riderName.trim(),
+                  rider_phone: riderPhone.trim(),
+                  rider_vehicle_model: riderVehicleModel.trim(),
+                  rider_vehicle_number: riderVehicleNumber.trim(),
+                })
+              }
+              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-red-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-red-700 disabled:opacity-60"
+            >
+              <Bike className="h-4 w-4" />
+              {busy ? 'Accepting...' : 'Accept Job'}
+            </button>
+          </div>
+        )}
+
+        {isActiveTrackingStage && !inTransit && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-blue-200 bg-blue-50/70 px-4 py-2.5 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-medium text-blue-900">
+              <Navigation className="h-4 w-4 text-blue-600" />
+              {gpsStatus}
+            </span>
+            <button
+              type="button"
+              disabled={simulating}
+              onClick={handleSimulateMovement}
+              className="rounded-xl bg-blue-600 px-3.5 py-1.5 font-bold text-white hover:bg-blue-700 disabled:opacity-60"
+            >
+              {simulating ? 'Updating...' : 'Simulate Movement to Bank'}
+            </button>
+          </div>
         )}
 
         {readyForPickup && (

@@ -11,7 +11,13 @@ import {
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 
 const actionSchema = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('accept') }),
+  z.object({
+    action: z.literal('accept'),
+    rider_name: z.string().trim().min(2).max(80).optional(),
+    rider_phone: z.string().trim().min(6).max(20).optional(),
+    rider_vehicle_model: z.string().trim().min(2).max(60).optional(),
+    rider_vehicle_number: z.string().trim().min(4).max(30).optional(),
+  }),
   z.object({ action: z.literal('confirm_pickup') }),
   z.object({ action: z.literal('start_transit') }),
   z.object({
@@ -85,14 +91,51 @@ export async function POST(
       );
     }
 
-    await admin
+    // Update rider profile in delivery_riders if assigned
+    if (delivery.assigned_rider_id && (body.rider_name || body.rider_phone || body.rider_vehicle_model || body.rider_vehicle_number)) {
+      const { error: rErr } = await admin
+        .from('delivery_riders')
+        .update({
+          ...(body.rider_name ? { name: body.rider_name } : {}),
+          ...(body.rider_phone ? { phone: body.rider_phone } : {}),
+          ...(body.rider_vehicle_model ? { vehicle_model: body.rider_vehicle_model } : {}),
+          ...(body.rider_vehicle_number ? { vehicle_number: body.rider_vehicle_number } : {}),
+        })
+        .eq('id', delivery.assigned_rider_id);
+
+      if (rErr && body.rider_name) {
+        // Fallback if migration 007 columns are not yet applied
+        await admin
+          .from('delivery_riders')
+          .update({
+            name: body.rider_name,
+            ...(body.rider_vehicle_model ? { vehicle_type: body.rider_vehicle_model } : {}),
+          })
+          .eq('id', delivery.assigned_rider_id);
+      }
+    }
+
+    const { error: dErr } = await admin
       .from('deliveries')
-      .update({ status: 'rider_accepted' })
+      .update({
+        status: 'rider_accepted',
+        ...(body.rider_name ? { rider_name: body.rider_name } : {}),
+        ...(body.rider_phone ? { rider_phone: body.rider_phone } : {}),
+        ...(body.rider_vehicle_model ? { rider_vehicle_model: body.rider_vehicle_model } : {}),
+        ...(body.rider_vehicle_number ? { rider_vehicle_number: body.rider_vehicle_number } : {}),
+      })
       .eq('id', id);
+
+    if (dErr) {
+      await admin
+        .from('deliveries')
+        .update({ status: 'rider_accepted' })
+        .eq('id', id);
+    }
 
     await admin.from('delivery_events').insert({
       delivery_id: id,
-      event: 'Assigned rider accepted the job',
+      event: `Assigned rider${body.rider_name ? ` (${body.rider_name})` : ''} accepted the job`,
       actor: 'rider',
     });
 

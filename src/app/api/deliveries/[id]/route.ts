@@ -20,7 +20,7 @@ export async function GET(
   const { data: delivery, error } = await admin
     .from('deliveries')
     .select(
-      'id, reservation_id, bank_id, provider, mode, status, drop_address, drop_area, drop_lat, drop_lng, base_fare, fare, rider_bonus, rider_payout, assigned_rider_id, max_transit_minutes, checklist_completed, bank_note, picked_up_at, delivered_at, created_at, blood_banks(name, address, lat, lng, phone), delivery_riders(id, name, vehicle_type, provider, lat, lng), prescriptions(status, reviewed_at)'
+      '*, blood_banks(name, address, lat, lng, phone), delivery_riders(*), prescriptions(status, reviewed_at)'
     )
     .eq('id', id)
     .maybeSingle();

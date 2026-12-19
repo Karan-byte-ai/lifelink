@@ -16,7 +16,7 @@ export default async function RiderDeliveryPage({
     ? await admin
         .from('deliveries')
         .select(
-          'id, provider, mode, status, drop_address, drop_area, drop_lat, drop_lng, base_fare, fare, rider_bonus, rider_payout, max_transit_minutes, checklist_completed, picked_up_at, delivered_at, blood_banks(name, address, phone, lat, lng), delivery_riders(id, name, vehicle_type, provider, lat, lng)'
+          '*, blood_banks(name, address, phone, lat, lng), delivery_riders(*)'
         )
         .eq('id', deliveryId)
         .maybeSingle()
@@ -63,6 +63,12 @@ export default async function RiderDeliveryPage({
     checklist_completed: delivery.checklist_completed,
     picked_up_at: delivery.picked_up_at,
     delivered_at: delivery.delivered_at,
+    rider_name: delivery.rider_name ?? null,
+    rider_phone: delivery.rider_phone ?? null,
+    rider_vehicle_model: delivery.rider_vehicle_model ?? null,
+    rider_vehicle_number: delivery.rider_vehicle_number ?? null,
+    rider_lat: delivery.rider_lat ?? null,
+    rider_lng: delivery.rider_lng ?? null,
   };
 
   return (

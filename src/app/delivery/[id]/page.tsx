@@ -17,7 +17,7 @@ export default async function DeliveryTrackerPage({
     ? await admin
         .from('deliveries')
         .select(
-          'id, provider, mode, status, drop_address, drop_area, drop_lat, drop_lng, base_fare, fare, rider_bonus, rider_payout, max_transit_minutes, bank_note, picked_up_at, delivered_at, blood_banks(name, address, phone, lat, lng), delivery_riders(name, vehicle_type, provider, lat, lng), prescriptions(status)'
+          '*, blood_banks(name, address, phone, lat, lng), delivery_riders(*), prescriptions(status)'
         )
         .eq('id', id)
         .maybeSingle()
