@@ -11,7 +11,8 @@ import type { BloodGroup, UrgencyLevel } from '@/types/database';
 export function SosFormClient() {
   const router = useRouter();
   const [bloodGroup, setBloodGroup] = useState<BloodGroup>('O+');
-  const [units, setUnits] = useState(1);
+  const [unitsInput, setUnitsInput] = useState('1');
+  const units = Math.max(1, Math.min(10, Number(unitsInput) || 1));
   const [hospitalName, setHospitalName] = useState('KEM Hospital, Parel, Mumbai');
   const [lat, setLat] = useState(19.0022);
   const [lng, setLng] = useState(72.8415);
@@ -87,14 +88,36 @@ export function SosFormClient() {
 
         <div>
           <label className="block text-xs font-semibold text-zinc-700">Units Needed</label>
-          <input
-            type="number"
-            min={1}
-            max={10}
-            value={units}
-            onChange={(e) => setUnits(Math.max(1, Math.min(10, Number(e.target.value))))}
-            className="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-sm font-bold outline-none focus:border-red-400 focus:bg-white"
-          />
+          <div className="mt-1 flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setUnitsInput(String(Math.max(1, (Number(unitsInput) || 1) - 1)))}
+              aria-label="Decrease SOS units"
+              className="md:hidden flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-base font-bold text-zinc-700 active:bg-zinc-200"
+            >
+              −
+            </button>
+            <input
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={unitsInput}
+              onChange={(e) => setUnitsInput(e.target.value.replace(/\D/g, '').slice(0, 2))}
+              onBlur={() => {
+                const n = Number(unitsInput);
+                setUnitsInput(String(!n || n < 1 ? 1 : Math.min(10, n)));
+              }}
+              className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-center md:text-left text-sm font-bold outline-none focus:border-red-400 focus:bg-white"
+            />
+            <button
+              type="button"
+              onClick={() => setUnitsInput(String(Math.min(10, (Number(unitsInput) || 1) + 1)))}
+              aria-label="Increase SOS units"
+              className="md:hidden flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-base font-bold text-zinc-700 active:bg-zinc-200"
+            >
+              +
+            </button>
+          </div>
         </div>
 
         <div>

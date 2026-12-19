@@ -74,7 +74,7 @@ export function BankDashboardClient({
   const [prediction, setPrediction] = useState(initialPrediction);
 
   const [reasonMap, setReasonMap] = useState<Record<string, StockReason>>({});
-  const [deltaMap, setDeltaMap] = useState<Record<string, number>>({});
+  const [deltaMap, setDeltaMap] = useState<Record<string, string>>({});
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -315,7 +315,8 @@ export function BankDashboardClient({
                     ? 'bg-amber-50/60'
                     : 'bg-white';
                 const freshness = getFreshnessStatus(row.updated_at);
-                const customDelta = deltaMap[row.blood_group] ?? 1;
+                const rawDelta = deltaMap[row.blood_group] ?? '1';
+                const customDelta = Number(rawDelta) || 0;
                 const reason = reasonMap[row.blood_group] ?? 'donation';
                 const isBusy = busyKey === row.blood_group;
 
@@ -387,16 +388,27 @@ export function BankDashboardClient({
                     <td className="py-3 px-3">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <input
-                          type="number"
-                          min={-50}
-                          max={50}
-                          value={customDelta}
-                          onChange={(e) =>
+                          type="text"
+                          inputMode="numeric"
+                          value={rawDelta}
+                          onChange={(e) => {
+                            const cleaned = e.target.value.replace(/[^0-9-]/g, '').slice(0, 4);
                             setDeltaMap((prev) => ({
                               ...prev,
-                              [row.blood_group]: Number(e.target.value),
-                            }))
-                          }
+                              [row.blood_group]: cleaned,
+                            }));
+                          }}
+                          onBlur={() => {
+                            const n = Number(rawDelta);
+                            if (rawDelta === '' || rawDelta === '-' || Number.isNaN(n)) {
+                              setDeltaMap((prev) => ({ ...prev, [row.blood_group]: '1' }));
+                            } else {
+                              setDeltaMap((prev) => ({
+                                ...prev,
+                                [row.blood_group]: String(Math.max(-50, Math.min(50, n))),
+                              }));
+                            }
+                          }}
                           aria-label={`Delta for ${row.blood_group}`}
                           className="w-16 rounded-xl border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-bold outline-none focus:border-red-400"
                         />

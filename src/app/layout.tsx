@@ -39,7 +39,7 @@ export default async function RootLayout({
 
   return (
     <html lang={locale}>
-      <body className="min-h-screen bg-[#fffafa] text-zinc-900 antialiased">
+      <body className="min-h-screen overflow-x-hidden bg-[#fffafa] text-zinc-900 antialiased">
         <NextIntlClientProvider locale={locale} messages={messages}>
           <Navbar user={user} />
           <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">{children}</main>

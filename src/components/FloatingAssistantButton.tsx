@@ -157,7 +157,7 @@ export function FloatingAssistantButton({
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-label="Toggle BloodLink Assistant"
-        className="float-right cursor-pointer rounded-full border-none bg-[#c62828] px-5 py-3.5 text-[15px] font-semibold text-white shadow-[0_4px_12px_rgba(198,40,40,0.35)] hover:bg-[#b71c1c]"
+        className="float-right cursor-pointer rounded-full border-none bg-[#c62828] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_4px_12px_rgba(198,40,40,0.35)] hover:bg-[#b71c1c] md:px-5 md:py-3.5 md:text-[15px]"
       >
         💬 Blood Help
       </button>

@@ -4,6 +4,7 @@ import { getTranslations } from 'next-intl/server';
 import type { AppUserProfile } from '@/lib/auth';
 import { LogoutButton } from '@/components/LogoutButton';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
+import { MobileNavMenu } from '@/components/MobileNavMenu';
 
 interface NavbarProps {
   user: AppUserProfile | null;
@@ -11,6 +12,21 @@ interface NavbarProps {
 
 export async function Navbar({ user }: NavbarProps) {
   const t = await getTranslations('nav');
+
+  const navLabels = {
+    banks: t('banks'),
+    findBlood: t('findBlood'),
+    myHolds: t('myHolds'),
+    becomeDonor: t('becomeDonor'),
+    donorDashboard: t('donorDashboard'),
+    campaigns: t('campaigns'),
+    assistant: t('assistant'),
+    bankDashboard: t('bankDashboard'),
+    deliveries: t('deliveries'),
+    verifyPickup: t('verifyPickup'),
+    sos: t('sos'),
+    signIn: t('signIn'),
+  };
 
   return (
     <header className="sticky top-0 z-40 border-b border-red-100 bg-white/95 backdrop-blur">
@@ -30,7 +46,20 @@ export async function Navbar({ user }: NavbarProps) {
           </div>
         </Link>
 
-        <nav className="flex flex-wrap items-center gap-1 sm:gap-1.5 text-xs sm:text-sm font-medium">
+        {/* Mobile-only quick SOS + Hamburger */}
+        <div className="flex items-center gap-2 md:hidden">
+          <Link
+            href="/sos"
+            className="inline-flex items-center gap-1 rounded-full bg-red-600 px-3 py-1.5 text-xs font-extrabold text-white shadow-sm"
+          >
+            <ShieldAlert className="h-3.5 w-3.5" />
+            SOS
+          </Link>
+          <MobileNavMenu user={user} labels={navLabels} />
+        </div>
+
+        {/* Desktop / Tablet Navbar (md: and up) */}
+        <nav className="hidden md:flex flex-wrap items-center gap-1 sm:gap-1.5 text-xs sm:text-sm font-medium">
           <Link
             href="/"
             className="rounded-lg px-2 py-1.5 text-zinc-700 hover:bg-red-50 hover:text-red-700"

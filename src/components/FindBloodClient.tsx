@@ -40,11 +40,13 @@ const PURPOSES = [
 export function FindBloodClient({ defaultPatientName = '' }: Props) {
   const [patientName, setPatientName] = useState(defaultPatientName);
   const [forWhom, setForWhom] = useState<'self' | 'other'>('self');
-  const [age, setAge] = useState(32);
+  const [ageInput, setAgeInput] = useState('32');
   const [gender, setGender] = useState<Gender>('male');
   const [purpose, setPurpose] = useState(PURPOSES[0]);
   const [bloodGroup, setBloodGroup] = useState<BloodGroup>('O+');
-  const [units, setUnits] = useState(1);
+  const [unitsInput, setUnitsInput] = useState('1');
+  const age = Math.max(0, Math.min(120, Number(ageInput) || 0));
+  const units = Math.max(1, Math.min(10, Number(unitsInput) || 1));
   const [urgency, setUrgency] = useState<UrgencyLevel>('urgent');
   const [address, setAddress] = useState(MUMBAI_CENTER.label);
   const [lat, setLat] = useState(MUMBAI_CENTER.lat);
@@ -225,14 +227,36 @@ export function FindBloodClient({ defaultPatientName = '' }: Props) {
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="block text-xs font-semibold text-zinc-700">Age</label>
-              <input
-                type="number"
-                min={0}
-                max={120}
-                value={age}
-                onChange={(e) => setAge(Number(e.target.value))}
-                className="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm outline-none focus:border-red-400 focus:bg-white"
-              />
+              <div className="mt-1 flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setAgeInput(String(Math.max(0, (Number(ageInput) || 0) - 1)))}
+                  aria-label="Decrease age"
+                  className="md:hidden flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-sm font-bold text-zinc-700 active:bg-zinc-200"
+                >
+                  −
+                </button>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={ageInput}
+                  onChange={(e) => setAgeInput(e.target.value.replace(/\D/g, '').slice(0, 3))}
+                  onBlur={() => {
+                    const n = Number(ageInput);
+                    setAgeInput(String(Number.isNaN(n) || ageInput === '' ? 30 : Math.max(0, Math.min(120, n))));
+                  }}
+                  className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-center md:text-left text-sm outline-none focus:border-red-400 focus:bg-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => setAgeInput(String(Math.min(120, (Number(ageInput) || 0) + 1)))}
+                  aria-label="Increase age"
+                  className="md:hidden flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-sm font-bold text-zinc-700 active:bg-zinc-200"
+                >
+                  +
+                </button>
+              </div>
             </div>
             <div>
               <label className="block text-xs font-semibold text-zinc-700">Gender</label>
@@ -282,14 +306,36 @@ export function FindBloodClient({ defaultPatientName = '' }: Props) {
 
           <div>
             <label className="block text-xs font-semibold text-zinc-700">Units Required</label>
-            <input
-              type="number"
-              min={1}
-              max={10}
-              value={units}
-              onChange={(e) => setUnits(Math.max(1, Math.min(10, Number(e.target.value))))}
-              className="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm font-semibold outline-none focus:border-red-400 focus:bg-white"
-            />
+            <div className="mt-1 flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setUnitsInput(String(Math.max(1, (Number(unitsInput) || 1) - 1)))}
+                aria-label="Decrease units"
+                className="md:hidden flex h-9 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-base font-bold text-zinc-700 active:bg-zinc-200"
+              >
+                −
+              </button>
+              <input
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                value={unitsInput}
+                onChange={(e) => setUnitsInput(e.target.value.replace(/\D/g, '').slice(0, 2))}
+                onBlur={() => {
+                  const n = Number(unitsInput);
+                  setUnitsInput(String(!n || n < 1 ? 1 : Math.min(10, n)));
+                }}
+                className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-center md:text-left text-sm font-semibold outline-none focus:border-red-400 focus:bg-white"
+              />
+              <button
+                type="button"
+                onClick={() => setUnitsInput(String(Math.min(10, (Number(unitsInput) || 1) + 1)))}
+                aria-label="Increase units"
+                className="md:hidden flex h-9 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-base font-bold text-zinc-700 active:bg-zinc-200"
+              >
+                +
+              </button>
+            </div>
           </div>
 
           <div>

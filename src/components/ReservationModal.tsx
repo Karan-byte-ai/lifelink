@@ -45,7 +45,11 @@ export function ReservationModal({
   onReserved,
 }: Props) {
   const available = bank.stock[reserveGroup]?.units ?? 0;
-  const [units, setUnits] = useState(Math.min(Math.max(1, requestedUnits), Math.max(1, available)));
+  const maxAllowed = Math.max(1, Math.min(10, available));
+  const [unitsInput, setUnitsInput] = useState(
+    String(Math.min(Math.max(1, requestedUnits), maxAllowed))
+  );
+  const units = Math.max(1, Math.min(maxAllowed, Number(unitsInput) || 1));
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState<ConfirmedReservation | null>(null);
@@ -157,14 +161,36 @@ export function ReservationModal({
               <label className="block text-xs font-semibold text-zinc-700">
                 Units to Reserve (1 to {Math.min(10, available)})
               </label>
-              <input
-                type="number"
-                min={1}
-                max={Math.min(10, available)}
-                value={units}
-                onChange={(e) => setUnits(Math.max(1, Math.min(available, Number(e.target.value))))}
-                className="mt-1 w-32 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm font-bold outline-none focus:border-red-400 focus:bg-white"
-              />
+              <div className="mt-1 flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setUnitsInput(String(Math.max(1, (Number(unitsInput) || 1) - 1)))}
+                  aria-label="Decrease reserve units"
+                  className="md:hidden flex h-9 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-base font-bold text-zinc-700 active:bg-zinc-200"
+                >
+                  −
+                </button>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={unitsInput}
+                  onChange={(e) => setUnitsInput(e.target.value.replace(/\D/g, '').slice(0, 2))}
+                  onBlur={() => {
+                    const n = Number(unitsInput);
+                    setUnitsInput(String(!n || n < 1 ? 1 : Math.min(maxAllowed, n)));
+                  }}
+                  className="w-24 md:w-32 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-center md:text-left text-sm font-bold outline-none focus:border-red-400 focus:bg-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => setUnitsInput(String(Math.min(maxAllowed, (Number(unitsInput) || 1) + 1)))}
+                  aria-label="Increase reserve units"
+                  className="md:hidden flex h-9 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-base font-bold text-zinc-700 active:bg-zinc-200"
+                >
+                  +
+                </button>
+              </div>
             </div>
 
             {error && (

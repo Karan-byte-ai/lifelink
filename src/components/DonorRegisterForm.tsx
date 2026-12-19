@@ -29,9 +29,11 @@ export function DonorRegisterForm({ user, existingDonor }: Props) {
   const [name, setName] = useState(user?.name ?? '');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [age, setAge] = useState(existingDonor?.age ?? 25);
+  const [ageInput, setAgeInput] = useState(String(existingDonor?.age ?? 25));
   const [gender, setGender] = useState<Gender>(existingDonor?.gender ?? 'male');
-  const [weight, setWeight] = useState(existingDonor?.weight ?? 62);
+  const [weightInput, setWeightInput] = useState(String(existingDonor?.weight ?? 62));
+  const age = Number(ageInput) || 0;
+  const weight = Number(weightInput) || 0;
   const [bloodGroup, setBloodGroup] = useState<BloodGroup>(existingDonor?.blood_group ?? 'O+');
   const [phone, setPhone] = useState(user?.phone ?? '');
   const [lat, setLat] = useState(existingDonor?.lat ?? 19.0178);
@@ -170,15 +172,39 @@ export function DonorRegisterForm({ user, existingDonor }: Props) {
           <div className="grid gap-4 sm:grid-cols-4">
             <div>
               <label className="block text-xs font-semibold text-zinc-700">Age (18–65)</label>
-              <input
-                type="number"
-                required
-                min={18}
-                max={65}
-                value={age}
-                onChange={(e) => setAge(Number(e.target.value))}
-                className="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm outline-none focus:border-red-400 focus:bg-white"
-              />
+              <div className="mt-1 flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setAgeInput(String(Math.max(18, (Number(ageInput) || 25) - 1)))}
+                  aria-label="Decrease donor age"
+                  className="md:hidden flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-sm font-bold text-zinc-700 active:bg-zinc-200"
+                >
+                  −
+                </button>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  required
+                  value={ageInput}
+                  onChange={(e) => setAgeInput(e.target.value.replace(/\D/g, '').slice(0, 2))}
+                  onBlur={() => {
+                    const n = Number(ageInput);
+                    if (ageInput !== '' && !Number.isNaN(n)) {
+                      setAgeInput(String(Math.max(18, Math.min(65, n))));
+                    }
+                  }}
+                  className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-center md:text-left text-sm outline-none focus:border-red-400 focus:bg-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => setAgeInput(String(Math.min(65, (Number(ageInput) || 25) + 1)))}
+                  aria-label="Increase donor age"
+                  className="md:hidden flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-sm font-bold text-zinc-700 active:bg-zinc-200"
+                >
+                  +
+                </button>
+              </div>
             </div>
 
             <div>
@@ -197,12 +223,18 @@ export function DonorRegisterForm({ user, existingDonor }: Props) {
             <div>
               <label className="block text-xs font-semibold text-zinc-700">Weight (kg, ≥45)</label>
               <input
-                type="number"
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
                 required
-                min={45}
-                max={250}
-                value={weight}
-                onChange={(e) => setWeight(Number(e.target.value))}
+                value={weightInput}
+                onChange={(e) => setWeightInput(e.target.value.replace(/\D/g, '').slice(0, 3))}
+                onBlur={() => {
+                  const n = Number(weightInput);
+                  if (weightInput !== '' && !Number.isNaN(n)) {
+                    setWeightInput(String(Math.max(45, Math.min(250, n))));
+                  }
+                }}
                 className="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm outline-none focus:border-red-400 focus:bg-white"
               />
             </div>
